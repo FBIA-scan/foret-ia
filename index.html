@@ -13,7 +13,7 @@
   #code { max-height: 260px; overflow: auto; border: 1px solid #2b332a; padding: 10px; font-size: 12px; color: #8fa58a; }
   button { font: inherit; color: inherit; background: none; border: 1px solid #c9d4c5; padding: 8px 16px; cursor: pointer; margin: 16px 0; }
   button:disabled { opacity: .4; cursor: wait; }
-  canvas { display: block; width: 100%; max-width: 512px; image-rendering: pixelated; margin: 12px 0; }
+  canvas, #result { display: block; width: 100%; max-width: 512px; image-rendering: pixelated; margin: 12px 0; }
   #vector { font-size: 10px; color: #667564; }
   a { color: inherit; }
   * { font-style: normal; }
@@ -33,7 +33,9 @@
   <h2>&gt; journal</h2>
   <pre id="log">en attente. appuyez sur Y.</pre>
   <canvas id="image" width="256" height="256" hidden></canvas>
-  <p><a id="keep" hidden>télécharger à nouveau</a></p>
+  <img id="result" alt="fragment de forêt généré" hidden>
+  <p id="actions" hidden><button id="share">enregistrer</button> <a id="keep">télécharger</a></p>
+  <p id="hint" hidden>Sur téléphone : appui long sur l'image, puis « Ajouter à Photos », ou bouton enregistrer.</p>
   <pre id="vector"></pre>
 
   <h2>&gt; infrastructure</h2>
@@ -107,8 +109,9 @@ function paint(values) {
     image.data[4 * p + 3] = 255;
   }
   context.putImageData(image, 0, 0);
-  $("image").hidden = false;
 }
+
+let lastFile = null;
 
 function save(seed) {
   const large = document.createElement("canvas");
@@ -116,11 +119,18 @@ function save(seed) {
   const context = large.getContext("2d");
   context.imageSmoothingEnabled = false;
   context.drawImage($("image"), 0, 0, 1024, 1024);
-  const link = $("keep");
-  link.href = large.toDataURL("image/png");
-  link.download = "forest_" + seed + ".png";
-  link.hidden = false;
-  link.click();
+  return new Promise(resolve => large.toBlob(blob => {
+    const name = "forest_" + seed + ".png";
+    const url = URL.createObjectURL(blob);
+    lastFile = new File([blob], name, { type: "image/png" });
+    $("keep").href = url;
+    $("keep").download = name;
+    $("result").src = url;
+    $("result").hidden = false;
+    $("actions").hidden = false;
+    $("hint").hidden = false;
+    resolve(name);
+  }, "image/png"));
 }
 
 async function generate() {
@@ -143,8 +153,13 @@ async function generate() {
     log("done in " + ((performance.now() - start) / 1000).toFixed(2) + " s");
     log("output: " + output.image.dims.join(" x "));
     paint(output.image.data);
-    save(seed);
-    log("forest_" + seed + ".png sent to your downloads.");
+    const name = await save(seed);
+    if (matchMedia("(pointer: coarse)").matches) {
+      log(name + " ready: press and hold the image, or use the button, to keep it.");
+    } else {
+      $("keep").click();
+      log(name + " sent to your downloads.");
+    }
   } catch (error) {
     log("error: " + error.message);
     if (/memory/i.test(error.message)) log("not enough memory on this device. try on a computer or a recent phone.");
@@ -156,6 +171,13 @@ async function generate() {
 $("code").textContent = [loadModel, drawVector, generate, paint, save]
   .map(f => f.toString()).join("\n\n");
 $("y").addEventListener("click", generate);
+$("share").addEventListener("click", async () => {
+  if (navigator.canShare && navigator.canShare({ files: [lastFile] })) {
+    try { await navigator.share({ files: [lastFile] }); return; }
+    catch (error) { if (error.name === "AbortError") return; }
+  }
+  $("keep").click();
+});
 addEventListener("keydown", e => {
   if (e.key.toLowerCase() === "y" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) generate();
 });
