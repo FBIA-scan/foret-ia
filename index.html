@@ -16,6 +16,7 @@
   canvas, #result { display: block; width: 100%; max-width: 512px; image-rendering: pixelated; margin: 12px 0; }
   #vector { font-size: 10px; color: #667564; }
   a { color: inherit; }
+  [hidden] { display: none !important; }
   * { font-style: normal; }
 </style>
 </head>
@@ -34,8 +35,7 @@
   <pre id="log">en attente. appuyez sur Y.</pre>
   <canvas id="image" width="256" height="256" hidden></canvas>
   <img id="result" alt="fragment de forêt généré" hidden>
-  <p id="actions" hidden><button id="share">enregistrer</button> <a id="keep">télécharger</a></p>
-  <p id="hint" hidden>Sur téléphone : appui long sur l'image, puis « Ajouter à Photos », ou bouton enregistrer.</p>
+  <p id="actions" hidden><button id="share">télécharger</button><a id="keep" hidden></a></p>
   <pre id="vector"></pre>
 
   <h2>&gt; infrastructure</h2>
@@ -128,7 +128,6 @@ function save(seed) {
     $("result").src = url;
     $("result").hidden = false;
     $("actions").hidden = false;
-    $("hint").hidden = false;
     resolve(name);
   }, "image/png"));
 }
@@ -155,7 +154,7 @@ async function generate() {
     paint(output.image.data);
     const name = await save(seed);
     if (matchMedia("(pointer: coarse)").matches) {
-      log(name + " ready: press and hold the image, or use the button, to keep it.");
+      log(name + " ready: use the button to keep it.");
     } else {
       $("keep").click();
       log(name + " sent to your downloads.");
