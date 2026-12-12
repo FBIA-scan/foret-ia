@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>IA de la forêt</title>
 <style>
   body { margin: 0; background: #0b0d0b; color: #c9d4c5; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; }
@@ -46,6 +47,7 @@ hébergement : GitHub Pages</pre>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js"></script>
 <script>
 const MODEL = "foret.onnx";
+const OPTIMIZATION = "disabled";
 const $ = id => document.getElementById(id);
 let session = null, busy = false;
 
@@ -65,9 +67,18 @@ async function loadModel() {
     received += value.length;
     if (received / 1e6 >= nextStep) { log("  " + (received / 1e6).toFixed(1) + " MB received"); nextStep += 10; }
   }
-  const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+  // One single copy in memory, and the chunks are released right away.
+  const bytes = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  chunks.length = 0;
   log("model received: " + (received / 1e6).toFixed(1) + " MB. building the network ...");
-  return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
+  return ort.InferenceSession.create(bytes, {
+    executionProviders: ["wasm"],
+    graphOptimizationLevel: OPTIMIZATION,
+    enableCpuMemArena: false,
+    enableMemPattern: false
+  });
 }
 
 function drawVector(seed) {
@@ -136,6 +147,7 @@ async function generate() {
     log("forest_" + seed + ".png sent to your downloads.");
   } catch (error) {
     log("error: " + error.message);
+    if (/memory/i.test(error.message)) log("not enough memory on this device. try on a computer or a recent phone.");
   }
   busy = false;
   $("y").disabled = false;
